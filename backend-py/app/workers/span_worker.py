@@ -1,12 +1,15 @@
 import asyncio
 import json
+import time
 from typing import Any
 
 from redis.exceptions import ResponseError
 
+from app import config
 from app.db.postgres import execute
 from app.db.redis_client import redis
 from app.routes.sse import broadcast_spans
+from app.workers.activity import is_idle, mark_active
 
 STREAM_KEY = "spans:stream"
 GROUP = "span-workers"
@@ -15,9 +18,9 @@ BATCH_SIZE = 100
 BLOCK_MS = 2000
 
 
-async def ensure_consumer_group() -> None:
+async def ensure_consumer_group(start_id: str = "$") -> None:
     try:
-        await redis.xgroup_create(STREAM_KEY, GROUP, id="$", mkstream=True)
+        await redis.xgroup_create(STREAM_KEY, GROUP, id=start_id, mkstream=True)
     except ResponseError as err:
         if "BUSYGROUP" not in str(err):
             raise
@@ -83,11 +86,29 @@ async def rebuild_service_edges() -> None:
     )
 
 
+RETENTION_INTERVAL_S = 3600
+
+
+async def delete_old_spans() -> None:
+    if config.SPAN_RETENTION_DAYS <= 0:
+        return
+    await execute(
+        "DELETE FROM spans WHERE created_at < NOW() - make_interval(days => $1)",
+        config.SPAN_RETENTION_DAYS,
+    )
+
+
 async def service_edge_builder() -> None:
+    next_cleanup = 0.0
     while True:
         try:
             await asyncio.sleep(EDGE_REBUILD_INTERVAL_S)
+            if is_idle():
+                continue
             await rebuild_service_edges()
+            if time.monotonic() >= next_cleanup:
+                await delete_old_spans()
+                next_cleanup = time.monotonic() + RETENTION_INTERVAL_S
         except asyncio.CancelledError:
             raise
         except Exception as err:         # noqa: BLE001
@@ -139,6 +160,7 @@ async def span_worker() -> None:
             if not result:
                 continue
 
+            mark_active()
             spans, ids = parse_messages(result[0][1])
             await persist_spans(spans)
             broadcast_spans(spans)
@@ -152,3 +174,10 @@ async def span_worker() -> None:
         except Exception as err:             # noqa: BLE001
             print(f"Span worker error: {err}")
             await asyncio.sleep(1)
+            if "NOGROUP" in str(err):
+                # Redis restarted without persistence and forgot the group. Read from
+                # the start so spans queued since the restart are not skipped.
+                try:
+                    await ensure_consumer_group(start_id="0")
+                except Exception as group_err:  # noqa: BLE001
+                    print(f"Span worker could not recreate group: {group_err}")

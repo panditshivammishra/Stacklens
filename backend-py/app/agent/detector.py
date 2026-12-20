@@ -3,6 +3,7 @@ import time
 
 from app.agent.runner import AnomalyContext, run_agent
 from app.db.postgres import query
+from app.workers.activity import is_idle
 
 CHECK_INTERVAL_S = 60
 ERROR_RATE_THRESHOLD = 0.10
@@ -17,6 +18,8 @@ async def anomaly_detector() -> None:
     while True:
         try:
             await asyncio.sleep(CHECK_INTERVAL_S)
+            if is_idle():
+                continue
             services = await query("SELECT id, org_id FROM services")
             for row in services:
                 await _check_service(row["id"], row["org_id"])

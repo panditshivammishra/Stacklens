@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks'
 import { randomUUID } from 'crypto'
-import type { Span, SpanContext, StacklensConfig } from '@stacklens/types'
+import type { Span, SpanContext, StacklensConfig } from './types'
 
 const storage = new AsyncLocalStorage<SpanContext>()
 

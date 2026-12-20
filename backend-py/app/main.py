@@ -17,7 +17,11 @@ from app.workers.span_worker import service_edge_builder, span_worker
 async def lifespan(app: FastAPI):
     await init_db()
     await redis.ping()
-    await ensure_collection()
+    try:
+        await ensure_collection()
+    except Exception as err:  # noqa: BLE001
+        # Qdrant only powers incident search; tracing must start without it.
+        print(f"[RAG] Qdrant unavailable, continuing without it: {err}")
     worker = asyncio.create_task(span_worker())
     detector = asyncio.create_task(anomaly_detector())
     edges = asyncio.create_task(service_edge_builder())

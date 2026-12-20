@@ -230,7 +230,7 @@ Embedding calls carry a 20-second timeout, because the Gemini SDK retries intern
 | **SDK** | TypeScript, zero runtime dependencies, `AsyncLocalStorage` |
 | **Dashboard** | Next.js 16 (App Router), React 19, Tailwind v4, Server-Sent Events |
 | **Infra** | Docker Compose, GitHub Actions CI with service containers |
-| **Testing** | pytest, pytest-asyncio, `asgi-lifespan` — 80 tests against real infrastructure |
+| **Testing** | pytest, pytest-asyncio, `asgi-lifespan` — 86 tests against real infrastructure |
 
 ---
 
@@ -286,7 +286,7 @@ REST returned `snake_case` rows from Postgres; the SSE live feed pushed the SDK'
 <details>
 <summary><b>Pinning a client ahead of its server</b></summary>
 
-`qdrant-client` 1.12's `query_points()` needs the Query API added in Qdrant **server** 1.10; Compose pins server 1.9.2, so it 404s. The vector store uses the long-stable `.search()` endpoint instead.
+`qdrant-client` 1.12's `query_points()` needs the Query API added in Qdrant **server** 1.10; Compose pins server 1.9.2, so it 404s. Qdrant 1.19 then removed the old `.search()` endpoint. The vector store calls the Query API and falls back to `.search()` on a 404, so it works with both the local server and Qdrant Cloud.
 </details>
 
 ---
@@ -336,6 +336,8 @@ Sign up at `http://localhost:3000`, create a service in **Settings** to get an A
 
 > `http://localhost:8081` opens **pgweb** — a browser UI onto Postgres for reading the real tables. Dev-only: no password, never expose it.
 
+**Deploying it:** [DEPLOYMENT.md](DEPLOYMENT.md) puts the whole stack online for free, without a credit card.
+
 ---
 
 ## API reference
@@ -376,12 +378,12 @@ Sign up at `http://localhost:3000`, create a service in **Settings** to get an A
 
 ## Testing and CI
 
-**80 tests** run against **real** Postgres, Redis and Qdrant — not mocks. Mocks agree with whatever you assume; they would not have caught the service-map or Qdrant-version bugs. `asgi-lifespan` runs the app's real startup and shutdown in-process, so background workers are exercised too.
+**86 tests** run against **real** Postgres, Redis and Qdrant — not mocks. Mocks agree with whatever you assume; they would not have caught the service-map or Qdrant-version bugs. `asgi-lifespan` runs the app's real startup and shutdown in-process, so background workers are exercised too.
 
 ```bash
 cd backend-py
-pytest                        # all 80
-pytest -m "not slow"          # 74 — skips the 6 that call real embedding APIs
+pytest                        # all 86
+pytest -m "not slow"          # 80 — skips the 6 that call real embedding APIs
 ```
 
 | Suite | Covers |
@@ -394,6 +396,7 @@ pytest -m "not slow"          # 74 — skips the 6 that call real embedding APIs
 | `test_query.py` | Aggregation correctness (p95, RPS windows) |
 | `test_rag.py` | Embedding + Qdrant round-trip *(marked `slow`)* |
 | `test_worker.py` | Consumer group, idempotency, SSE payload shape |
+| `test_hosting.py` | Idle detection, Redis data loss, span retention, vector search |
 
 CI runs on every push and pull request to `main`, in two parallel jobs:
 
@@ -419,11 +422,10 @@ stacklens/
 │  │  │                     embeddings · vectorstore  ← RAG
 │  │  ├─ auth/              bcrypt, JWT, API-key dependencies
 │  │  └─ db/                asyncpg pool, Redis client, schema.sql
-│  └─ tests/                80 tests against real infrastructure
+│  └─ tests/                86 tests against real infrastructure
 ├─ sdk/                     @stacklens/sdk — zero-dependency TypeScript
 │  └─ src/                  tracer · middleware · instrumentations/http
 ├─ dashboard/               Next.js 16 + React 19 + Tailwind v4
-├─ types/                   Shared TypeScript types
 ├─ testapp/                 Two services that call each other, for demo traffic
 ├─ docker-compose.yml       Postgres · Redis · Qdrant · pgweb
 └─ .github/workflows/ci.yml

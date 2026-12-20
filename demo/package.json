@@ -7,8 +7,7 @@
     "start:js": "node app.js"
   },
   "dependencies": {
-    "@stacklens/sdk": "*",
-    "@stacklens/types": "*"
+    "@stacklens/sdk": "*"
   },
   "devDependencies": {
     "@types/node": "^20.12.7",

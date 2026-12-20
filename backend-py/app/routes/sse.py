@@ -13,7 +13,7 @@ from app.routes.query import service_ids_for_org
 
 router = APIRouter()
 
-HEARTBEAT_S = 30
+HEARTBEAT_S = 20  # below the 30s idle timeout common to proxies
 
 
 @dataclass(eq=False)
@@ -96,7 +96,8 @@ async def sse(user: CurrentUser = Depends(require_user)) -> StreamingResponse:
         stream(),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            # no-transform: a proxy that gzips the stream would buffer it
+            "Cache-Control": "no-cache, no-transform",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },

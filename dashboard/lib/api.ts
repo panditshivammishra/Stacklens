@@ -1,6 +1,8 @@
-const BASE = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:4001'
+// The backend's public address: used by server components and shown in SDK snippets.
+export const BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:4001').replace(/\/+$/, '')
 
-export const BACKEND_URL = BASE
+// Browser calls stay on this origin and reach the backend through next.config.ts rewrites.
+const BASE = typeof window === 'undefined' ? BACKEND_URL : ''
 
 export class UnauthorizedError extends Error {
   constructor() {

@@ -1,5 +1,5 @@
 import { startSpan, endSpan, runInContext } from './tracer'
-import type { SpanContext } from '@stacklens/types'
+import type { SpanContext } from './types'
 
 interface IncomingLike {
   method?: string

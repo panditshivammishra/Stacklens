@@ -1,0 +1,43 @@
+# Backend + Redis on Render's free plan. See DEPLOYMENT.md.
+services:
+  - type: web
+    name: stacklens-backend
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: backend-py
+    buildCommand: pip install -r requirements.txt
+    # One worker only: live-feed connections and background jobs live in this process.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SPAN_RETENTION_DAYS
+        value: "7"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: stacklens-redis
+          property: connectionString
+      - key: DATABASE_URL
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: stacklens-redis
+    plan: free
+    region: oregon
+    ipAllowList: []
+    maxmemoryPolicy: noeviction

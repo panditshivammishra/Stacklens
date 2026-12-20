@@ -1,6 +1,7 @@
 from typing import Any
 
 from qdrant_client import AsyncQdrantClient, models
+from qdrant_client.http.exceptions import UnexpectedResponse
 
 from app import config
 from app.agent.embeddings import EMBEDDING_DIM
@@ -13,7 +14,7 @@ _client: AsyncQdrantClient | None = None
 def get_client() -> AsyncQdrantClient:
     global _client
     if _client is None:
-        _client = AsyncQdrantClient(url=config.QDRANT_URL)
+        _client = AsyncQdrantClient(url=config.QDRANT_URL, api_key=config.QDRANT_API_KEY)
     return _client
 
 
@@ -39,5 +40,13 @@ async def upsert_incident(incident_id: str, vector: list[float], payload: dict[s
 
 
 async def search_similar(vector: list[float], limit: int = 3) -> list[dict[str, Any]]:
-    points = await get_client().search(COLLECTION, query_vector=vector, limit=limit)
+    client = get_client()
+    try:
+        points = (await client.query_points(COLLECTION, query=vector, limit=limit)).points
+    except UnexpectedResponse as err:
+        if err.status_code != 404:
+            raise
+        # Servers before 1.10 (docker-compose pins 1.9.2) only have the search endpoint,
+        # which 1.19 removed.
+        points = await client.search(COLLECTION, query_vector=vector, limit=limit)
     return [{"score": point.score, **(point.payload or {})} for point in points]

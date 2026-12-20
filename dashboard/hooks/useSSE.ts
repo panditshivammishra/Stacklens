@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from 'react'
 
-const BASE = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:4001'
-
 export type StreamStatus = 'connecting' | 'live' | 'reconnecting' | 'closed'
 
 export function useSSE<T>(
@@ -13,7 +11,7 @@ export function useSSE<T>(
   const [status, setStatus] = useState<StreamStatus>('connecting')
 
   useEffect(() => {
-    const es = new EventSource(`${BASE}/api/sse`, { withCredentials: true })
+    const es = new EventSource('/api/sse')
 
     es.addEventListener(event, (e: MessageEvent) => {
       try {
