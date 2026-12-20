@@ -1,15 +1,3 @@
-"""
-─────────────────────────────────────────────────────────────────────────────
-Anomaly detector — the Python port of backend/src/agent/detector.ts
-
-Every 60s, for every service: compare the last 5 minutes against the last
-hour's baseline. Error rate over 10%, or p95 over 2x baseline → wake the
-AI agent. A 10-minute cooldown per service stops alert spam.
-
-Node ran this on setInterval; here it's one more asyncio background task
-(started in main.py's lifespan, next to the span worker).
-─────────────────────────────────────────────────────────────────────────────
-"""
 import asyncio
 import time
 
@@ -21,7 +9,7 @@ ERROR_RATE_THRESHOLD = 0.10
 LATENCY_SPIKE_RATIO = 2.0
 COOLDOWN_S = 10 * 60
 
-_last_triggered: dict[str, float] = {}   # service_id → epoch seconds
+_last_triggered: dict[str, float] = {}
 
 
 async def anomaly_detector() -> None:
@@ -33,13 +21,12 @@ async def anomaly_detector() -> None:
             for row in services:
                 await _check_service(row["id"], row["org_id"])
         except asyncio.CancelledError:
-            raise                      # shutdown — same rule as the span worker
+            raise
         except Exception as err:       # noqa: BLE001
             print(f"Detector error: {err}")
 
 
 async def _check_service(service_id: str, org_id: str | None) -> None:
-    # Cooldown: at most one investigation per service per 10 minutes
     last = _last_triggered.get(service_id, 0)
     if time.time() - last < COOLDOWN_S:
         return
@@ -54,7 +41,6 @@ async def _check_service(service_id: str, org_id: str | None) -> None:
     _last_triggered[service_id] = time.time()
     print(f"[Detector] Anomaly on {service_id}: {anomaly.type} — {anomaly.details}")
 
-    # Fire-and-forget: the investigation must not block the 60s check loop
     asyncio.create_task(run_agent(anomaly))
 
 
@@ -75,7 +61,7 @@ async def _detect_error_spike(service_id: str, org_id: str | None) -> AnomalyCon
     row = rows[0]
     recent_total = int(row["recent_total"] or 0)
     recent_errors = int(row["recent_errors"] or 0)
-    if recent_total < 10:                      # not enough traffic to judge
+    if recent_total < 10:
         return None
     rate = recent_errors / recent_total
     if rate < ERROR_RATE_THRESHOLD:
@@ -123,7 +109,7 @@ async def _detect_latency_spike(service_id: str, org_id: str | None) -> AnomalyC
     recent_p95 = rows[0]["recent_p95"]
     if not baseline_p95 or not recent_p95:
         return None
-    if recent_p95 < 200:                       # fast services don't page anyone
+    if recent_p95 < 200:
         return None
     ratio = recent_p95 / baseline_p95
     if ratio < LATENCY_SPIKE_RATIO:

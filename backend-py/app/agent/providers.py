@@ -1,36 +1,3 @@
-"""
-─────────────────────────────────────────────────────────────────────────────
-Multi-LLM provider adapters.
-
-CONCEPT: The adapter (translator) pattern
-  The ReAct loop speaks ONE neutral language (defined right here).
-  Each AI company speaks its own dialect. One adapter per company translates:
-
-      our loop ──neutral──► [GeminiAdapter]  ──Gemini dialect──►  Google
-      our loop ──neutral──► [OpenAIAdapter]  ──OpenAI dialect──►  OpenAI / Groq / Ollama
-
-  The loop never imports a vendor SDK. Add a company = add one adapter file
-  section; the loop stays untouched.
-
-THE NEUTRAL LANGUAGE
-  message  = {"role": "user",      "text": str}
-           | {"role": "assistant", "text": str}
-           | {"role": "assistant", "tool_call": {"id", "name", "args"}}
-           | {"role": "tool",      "id", "name", "result": <json>}
-  tool spec = {"name", "description", "parameters": <JSON schema, lowercase>}
-  reply     = {"type": "tool_call", "id", "name", "args"}
-           | {"type": "text", "text"}
-
-CONFIG (the "choose free or paid" knob) — .env:
-  AGENT_MODELS=gemini:gemini-2.5-flash,openai:gpt-4o-mini
-    comma list = failover chain: try the first; if its API errors, try the next.
-  Free options:
-    gemini:gemini-2.5-flash            (Google free tier — default)
-    openai:llama-3.3-70b-versatile     + OPENAI_BASE_URL=https://api.groq.com/openai/v1 (Groq free tier)
-    openai:llama3                      + OPENAI_BASE_URL=http://localhost:11434/v1      (Ollama, local, 100% free)
-  Paid: openai:gpt-4o, gemini:gemini-2.5-pro, etc. Same one-line change.
-─────────────────────────────────────────────────────────────────────────────
-"""
 import asyncio
 import json
 import uuid
@@ -44,8 +11,6 @@ Reply = dict[str, Any]
 
 
 class LLMProvider(Protocol):
-    """What the ReAct loop needs from ANY provider — nothing more."""
-
     name: str
 
     async def chat(
@@ -53,9 +18,6 @@ class LLMProvider(Protocol):
     ) -> Reply: ...
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Gemini adapter (google-generativeai SDK)
-# ─────────────────────────────────────────────────────────────────────────────
 class GeminiAdapter:
     def __init__(self, model: str, api_key: str):
         self.name = f"gemini:{model}"
@@ -64,7 +26,6 @@ class GeminiAdapter:
 
     @staticmethod
     def _schema_to_gemini(schema: dict[str, Any]) -> dict[str, Any]:
-        """JSON-schema lowercase types → Gemini's UPPERCASE enum names."""
         out: dict[str, Any] = {}
         for key, value in schema.items():
             if key == "type":
@@ -78,7 +39,6 @@ class GeminiAdapter:
         return out
 
     def _to_gemini_history(self, messages: list[Message]) -> list[Any]:
-        """Neutral messages → Gemini Content/parts (its envelope format)."""
         import google.generativeai as genai
 
         history: list[Any] = []
@@ -126,8 +86,6 @@ class GeminiAdapter:
         )
         history = self._to_gemini_history(messages)
 
-        # The Gemini SDK is blocking (no async) — run it on a side thread so
-        # the event loop (serving HTTP + SSE) is never frozen while we wait.
         response = await asyncio.to_thread(model.generate_content, history)
 
         candidate = response.candidates[0]
@@ -135,7 +93,7 @@ class GeminiAdapter:
             if part.function_call and part.function_call.name:
                 return {
                     "type": "tool_call",
-                    "id": str(uuid.uuid4()),  # Gemini has no call ids — invent one
+                    "id": str(uuid.uuid4()),
                     "name": part.function_call.name,
                     "args": {k: v for k, v in part.function_call.args.items()},
                 }
@@ -143,10 +101,6 @@ class GeminiAdapter:
         return {"type": "text", "text": text}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# OpenAI-compatible adapter — covers OpenAI, Groq, Ollama, and every other
-# provider that copied OpenAI's API shape (most of them did).
-# ─────────────────────────────────────────────────────────────────────────────
 class OpenAIAdapter:
     def __init__(self, model: str, api_key: str, base_url: str | None = None):
         self.name = f"openai:{model}"
@@ -199,9 +153,6 @@ class OpenAIAdapter:
         return {"type": "text", "text": msg.content or ""}
 
 
-# ─────────────────────────────────────────────────────────────────────────────
-# The chain builder — reads AGENT_MODELS and returns the failover order.
-# ─────────────────────────────────────────────────────────────────────────────
 def build_provider_chain() -> list[LLMProvider]:
     chain: list[LLMProvider] = []
     for entry in config.AGENT_MODELS.split(","):

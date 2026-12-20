@@ -1,7 +1,3 @@
-// The mark is a trace waterfall in miniature — a root span, a child that starts
-// later and finishes sooner, and a grandchild inside that — which is the one
-// picture this whole product exists to draw. Same drawing as app/icon.svg
-// (the browser-tab icon), minus the dark tile behind it.
 export function Logo({ size = 18, wordmark = true }: { size?: number; wordmark?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2">

@@ -1,20 +1,3 @@
-"""
-─────────────────────────────────────────────────────────────────────────────
-bootstrap.py — create an org, a user and a service, and print an API key.
-
-Auth means a fresh install has a chicken-and-egg moment: you cannot send spans
-without a key, and you cannot get a key without an account. This script does
-that first-run setup from the command line so the demo works immediately.
-
-Run (from backend-py/, with docker compose up):
-    .venv\\Scripts\\python bootstrap.py
-    .venv\\Scripts\\python bootstrap.py --email me@x.com --password secret123 \\
-                                        --org "My Co" --service shop-api
-
-It is safe to re-run: an existing account is reused, and only a fresh API key
-is issued (keys cannot be re-read, so a new one is the only way to get one).
-─────────────────────────────────────────────────────────────────────────────
-"""
 import argparse
 import asyncio
 
@@ -24,9 +7,8 @@ from app.routes.admin import issue_key, service_row_id
 
 
 async def main(email: str, password: str, org_name: str, service_name: str) -> None:
-    await init_db()          # also applies schema.sql, so the tables exist
+    await init_db()
     try:
-        # ── org + user (reused if the email is already registered) ───────────
         existing = await query("SELECT id, org_id FROM users WHERE email = $1", email)
         if existing:
             user_id, org_id = existing[0]["id"], existing[0]["org_id"]
@@ -41,8 +23,6 @@ async def main(email: str, password: str, org_name: str, service_name: str) -> N
             )
             print(f"Created org '{org_name}' and user {email}")
 
-        # ── service (id is namespaced by org — same scheme as routes/admin.py,
-        #    imported rather than re-derived so the two can never drift) ──────
         service_id = service_row_id(org_id, service_name)
         if not await query("SELECT id FROM services WHERE id = $1", service_id):
             await execute(
@@ -52,7 +32,6 @@ async def main(email: str, password: str, org_name: str, service_name: str) -> N
             )
             print(f"Created service '{service_name}'")
 
-        # ── a fresh key (the raw value exists only in this process) ──────────
         raw_key = await issue_key(org_id, service_id)
 
         print(
@@ -65,7 +44,6 @@ async def main(email: str, password: str, org_name: str, service_name: str) -> N
             "  in readable form and cannot be shown again:\n\n"
             f"      stacklens({{ serviceId: '{service_name}',\n"
             f"                  apiKey: '{raw_key}',\n"
-            # plain string, not an f-string, so a single brace is literal here
             "                  backendUrl: 'http://localhost:4001' })\n"
         )
     finally:

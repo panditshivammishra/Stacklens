@@ -1,31 +1,6 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// Stacklens Demo App
-//
-// Simulates a real e-commerce backend with:
-//   - /api/products  — fast, always OK
-//   - /api/orders    — medium latency, 20% error rate
-//   - /api/users/:id — DB lookup simulation, occasional timeout
-//   - /api/checkout  — slow, calls products + orders internally (creates child spans)
-//
-// Run: node demo/app.js
-// Then open http://localhost:3000 to see live traces in the dashboard.
-// ─────────────────────────────────────────────────────────────────────────────
-
 const http = require('http')
 const { stacklens, runWithSpan, startSpan, endSpan } = require('../sdk/dist/index.js')
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Initialize the SDK.
-//
-// The backend now requires an API key on /ingest — spans are rejected with a 401
-// without one. Get a key by running, from backend-py/:
-//
-//     .venv\Scripts\python bootstrap.py
-//
-// then pass it here (or export STACKLENS_API_KEY before starting the demo).
-// The server derives the real service id FROM the key, so `serviceId` below is
-// only a local label.
-// ─────────────────────────────────────────────────────────────────────────────
 const API_KEY = process.env.STACKLENS_API_KEY || ''
 
 if (!API_KEY) {
@@ -39,14 +14,12 @@ stacklens({
   serviceId: 'shop-api',
   apiKey: API_KEY,
   backendUrl: process.env.STACKLENS_BACKEND_URL || 'http://localhost:4001',
-  flushInterval: 2000,   // flush every 2s so data appears in dashboard quickly
+  flushInterval: 2000,
   maxBufferSize: 200,
 })
 
 console.log('[Demo] shop-api started — SDK initialized, flushing every 2s')
 console.log('[Demo] Open http://localhost:3000 to see live traces\n')
-
-// ─── Simulated DB/cache helpers ──────────────────────────────────────────────
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms))
@@ -66,11 +39,9 @@ async function fakeDbQuery(operation, baseMs) {
 async function fakeCacheGet(key) {
   return runWithSpan('cache:get', async () => {
     await sleep(jitter(3, 4))
-    return Math.random() > 0.4  // 60% cache hit rate
+    return Math.random() > 0.4
   })
 }
-
-// ─── Request handlers ────────────────────────────────────────────────────────
 
 async function handleProducts(req, res) {
 
@@ -80,7 +51,6 @@ async function handleProducts(req, res) {
       await fakeDbQuery('products.findAll', 40)
     }
 
-    // MY FIRST CUSTOM SPAN — added by me to learn how runWithSpan works
     await runWithSpan('my:first-custom-span', async () => {
       await sleep(100)
     })
@@ -96,7 +66,6 @@ async function handleProducts(req, res) {
 
 async function handleOrders(req, res) {
   return runWithSpan('POST /api/orders', async () => {
-    // 20% error rate — will eventually trigger anomaly detector
     if (Math.random() < 0.20) {
       await fakeDbQuery('orders.validate', 15)
       res.writeHead(400, { 'Content-Type': 'application/json' })
@@ -117,7 +86,6 @@ async function handleUser(req, res, userId) {
     if (!cached) {
       await fakeDbQuery('users.findById', 35)
     }
-    // Rare slow path — ~5% chance of very slow query (will show up in p95)
     if (Math.random() < 0.05) {
       await fakeDbQuery('users.loadPermissions', 800)
     }
@@ -127,9 +95,7 @@ async function handleUser(req, res, userId) {
 }
 
 async function handleCheckout(req, res) {
-  // Checkout calls products + validates cart + charges — creates a waterfall trace
   return runWithSpan('POST /api/checkout', async () => {
-    // These nested runWithSpan calls create child spans with shared traceId
     await runWithSpan('validate:cart', async () => {
       await fakeDbQuery('cart.findBySession', 25)
     })
@@ -139,11 +105,10 @@ async function handleCheckout(req, res) {
     })
 
     if (Math.random() < 0.10) {
-      // 10% chance of payment failure — creates an error span deep in the trace
       await runWithSpan('payment:charge', async () => {
         await fakeDbQuery('payments.authorize', 90)
         throw new Error('Card declined: insufficient funds')
-      }).catch(() => {})  // caught at checkout level
+      }).catch(() => {})
       res.writeHead(402, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify({ error: 'Payment failed' }))
       throw new Error('Checkout failed: payment declined')
@@ -163,8 +128,6 @@ async function handleCheckout(req, res) {
   })
 }
 
-// ─── HTTP Server ──────────────────────────────────────────────────────────────
-
 const server = http.createServer(async (req, res) => {
   const url = req.url || '/'
 
@@ -183,7 +146,6 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: 'Not found' }))
     }
   } catch {
-    // Error already recorded by runWithSpan — just ensure response is sent
     if (!res.headersSent) {
       res.writeHead(500)
       res.end(JSON.stringify({ error: 'Internal server error' }))
@@ -196,10 +158,6 @@ server.listen(5001, () => {
   startLoadGenerator()
 })
 
-// ─── Load Generator ───────────────────────────────────────────────────────────
-// Automatically fires requests against our own server every ~500ms
-// so traces appear in the dashboard without needing to manually curl anything.
-
 const endpoints = [
   { method: 'GET',  path: '/api/products' },
   { method: 'POST', path: '/api/orders' },
@@ -207,7 +165,7 @@ const endpoints = [
   { method: 'GET',  path: '/api/users/2' },
   { method: 'GET',  path: '/api/users/42' },
   { method: 'POST', path: '/api/checkout' },
-  { method: 'POST', path: '/api/checkout' },  // weighted heavier (more interesting traces)
+  { method: 'POST', path: '/api/checkout' },
   { method: 'POST', path: '/api/orders' },
 ]
 
@@ -222,10 +180,10 @@ function makeRequest(endpoint) {
     }
 
     const req = http.request(options, (res) => {
-      res.resume()  // drain response
+      res.resume()
       res.on('end', resolve)
     })
-    req.on('error', resolve)  // ignore load gen errors
+    req.on('error', resolve)
     if (endpoint.method === 'POST') {
       req.write(JSON.stringify({ userId: 1 }))
     }
@@ -245,19 +203,15 @@ function startLoadGenerator() {
     }
   }
 
-  // Ramp up: start with one request per 800ms, then increase to burst
   const interval = setInterval(tick, 800)
 
-  // After 30s, send small bursts to create more interesting patterns
   setTimeout(() => {
     console.log('[Demo] Ramping up traffic...')
     setInterval(async () => {
-      // Send 3 concurrent requests every 500ms
       await Promise.all([tick(), tick(), tick()])
     }, 500)
   }, 30_000)
 
-  // Keep process alive
   process.stdin.resume()
 
   console.log('[Demo] Load generator started — firing requests every 800ms')

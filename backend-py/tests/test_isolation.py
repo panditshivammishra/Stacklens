@@ -1,15 +1,8 @@
-"""
-Multi-tenancy: one customer must never see another's data.
-
-Every test here uses TWO orgs. `org` is the owner of some data; `other_org` is
-an unrelated, legitimately logged-in customer who must be shown nothing.
-"""
 from tests.conftest import span
 from tests.test_ingest import _drain_worker
 
 
 async def _ingest_and_persist(org, **overrides) -> dict:
-    """Send one span as `org` and make sure it reaches Postgres."""
     payload = span(**overrides)
     res = await org.client.post(
         "/ingest", json={"spans": [payload]}, headers={"x-api-key": org.api_key}
@@ -23,11 +16,6 @@ class TestServiceNamesDoNotCollide:
     async def test_two_orgs_can_use_the_same_service_name(
         self, client, org, other_org
     ):
-        """Before org-namespacing, the second org's service silently merged
-        into the first one's row. Now they are separate.
-
-        (`org` is requested so that `client` is signed in — the fixture is what
-        creates the session this test needs.)"""
         name = "api"
         a = await client.post("/api/services", json={"name": name})
         b = await other_org.client.post("/api/services", json={"name": name})
@@ -44,8 +32,6 @@ class TestReadsAreOrgScoped:
         assert other_org.service_id not in mine
 
     async def test_trace_from_another_org_is_404(self, client, org, other_org):
-        """404, not 403 — a trace that exists but isn't yours must look exactly
-        like one that doesn't exist, or ids become probeable."""
         payload = await _ingest_and_persist(org)
 
         assert (await client.get(f"/api/trace/{payload['traceId']}")).status_code == 200
@@ -74,8 +60,6 @@ class TestReadsAreOrgScoped:
         assert org.service_id not in node_ids
 
     async def test_incidents_are_scoped(self, client, org, other_org):
-        """Both orgs may legitimately have incidents; neither may see the
-        other's. An empty list is fine — a leak is not."""
         res = await other_org.client.get("/api/incidents")
         assert res.status_code == 200
         assert all(i["service_id"] != org.service_id for i in res.json())
@@ -85,8 +69,6 @@ class TestWriteScoping:
     async def test_cannot_issue_a_key_for_another_orgs_service(
         self, client, org, other_org
     ):
-        """Guessing the victim's service NAME must not be enough to mint a key
-        that writes to it."""
         res = await other_org.client.post(
             "/api/keys", json={"name": org.service_name}
         )
@@ -99,7 +81,6 @@ class TestWriteScoping:
         res = await other_org.client.delete(f"/api/keys/{victim_key_id}")
         assert res.status_code == 404
 
-        # and the victim's key still works
         res = await client.post(
             "/ingest", json={"spans": [span()]}, headers={"x-api-key": org.api_key}
         )

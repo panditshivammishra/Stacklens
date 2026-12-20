@@ -1,6 +1,3 @@
-"""
-Service + API-key management: creation, the one-time reveal, rotation, revocation.
-"""
 import uuid
 
 
@@ -24,8 +21,6 @@ class TestServiceCreation:
 
 class TestKeyListing:
     async def test_never_returns_key_material(self, client, org):
-        """The list shows only the prefix — enough for a human to recognise a
-        key, useless to anyone who steals the response."""
         keys = (await client.get("/api/keys")).json()
         assert keys
         for k in keys:
@@ -42,8 +37,6 @@ class TestKeyListing:
 
 class TestRotation:
     async def test_second_key_works_alongside_the_first(self, client, org):
-        """Zero-downtime rotation: deploy the new key, THEN revoke the old.
-        Both must work during the overlap or spans get dropped mid-deploy."""
         from tests.conftest import span
 
         res = await client.post("/api/keys", json={"name": org.service_name})
@@ -81,8 +74,6 @@ class TestRotation:
 
 class TestRevocation:
     async def test_is_a_soft_delete(self, client, org):
-        """The row survives with a timestamp, so an audit can still answer
-        'which key wrote this, and when was it turned off?'"""
         keys = (await client.get("/api/keys")).json()
         key_id = keys[0]["id"]
         await client.delete(f"/api/keys/{key_id}")

@@ -2,17 +2,6 @@ import type { ReactNode } from 'react'
 import { serviceName } from '../lib/api'
 import { serviceColor } from '../lib/format'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// The small set of building blocks every page is made from.
-//
-// Keeping them here is what makes the app look like ONE product rather than a
-// set of pages that each invented their own card, heading and button. If a
-// table row needs to change height, it changes here and every table follows.
-//
-// Nothing in this file uses hooks, so it works in server components (most
-// pages) and client components (settings, login, the live feed) alike.
-// ─────────────────────────────────────────────────────────────────────────────
-
 export function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -48,7 +37,6 @@ export function Panel({ children, className = '' }: { children: ReactNode; class
   return <div className={`rounded border border-line bg-panel ${className}`}>{children}</div>
 }
 
-/** A calm "nothing here yet" — says what is missing and what makes it appear. */
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="px-5 py-8">
@@ -58,7 +46,6 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   )
 }
 
-/** Service name with its colour mark. Takes the org-prefixed id or a bare name. */
 export function ServiceTag({ id, className = '' }: { id: string; className?: string }) {
   const name = serviceName(id ?? '')
   return (
@@ -92,7 +79,6 @@ const TONE = {
 
 export type Tone = keyof typeof TONE
 
-/** One number in the metric strip: small label, large mono value, optional unit. */
 export function Metric({
   label,
   value,
@@ -118,9 +104,6 @@ export function Metric({
   )
 }
 
-// Class strings for the pieces that are plain elements rather than components.
-// Tailwind only generates classes it can find written out in full, which is
-// why these are literal strings and not assembled from parts at runtime.
 export const table = {
   root: 'w-full border-collapse text-[13px]',
   headRow: 'border-b border-line text-left text-[12px] text-ink-faint',

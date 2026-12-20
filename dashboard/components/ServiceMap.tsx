@@ -4,35 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ServiceMapData } from '../lib/api'
 import { serviceColor } from '../lib/format'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONCEPT: Force-directed graph on Canvas
-//
-// A force-directed layout simulates physics:
-//   • Repulsion: nodes push each other apart (Coulomb's law)
-//   • Attraction: edges act as springs pulling connected nodes together
-//   • Damping: velocity decays so the simulation converges
-//
-// We run it with requestAnimationFrame so it's smooth and non-blocking.
-// Canvas instead of SVG scales to many nodes without DOM overhead.
-//
-// INTERVIEW: "Why force-directed instead of a fixed layout?"
-//   It works for any graph topology — you don't need to know the structure
-//   in advance. Clustering emerges naturally from the edge weights.
-//
-// Two further forces and a stop condition were added:
-//   • Gravity: a weak pull to the centre, so a service with no edges does not
-//     drift off and pin itself against a wall.
-//   • Settling: once the nodes have (nearly) stopped moving, the loop stops.
-//     It used to redraw 60 times a second forever, on an unchanging picture.
-// ─────────────────────────────────────────────────────────────────────────────
-
-// `label` is the human name ("payment-service"); `id` is the org-namespaced row
-// id ("<org-uuid>:payment-service"). Drawing the id would just show a slice of a
-// UUID, so the two are kept separate.
 interface Node {
   id: string; label: string
   x: number; y: number; vx: number; vy: number
-  w: number; h: number // the drawn pill's size, so arrows can stop at its edge
+  w: number; h: number
 }
 interface Edge { from: string; to: string; callCount: number; avgMs: number }
 
@@ -44,9 +19,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
   const [width, setWidth] = useState(0)
   const hasNodes = rawNodes.length > 0
 
-  // Size the canvas to its container, and again whenever the container
-  // changes size. A canvas is a bitmap: drawn at one size and stretched by CSS
-  // to another, its text and lines come out blurred.
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
@@ -60,8 +32,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
     if (!canvas || width === 0) return
     const ctx = canvas.getContext('2d')!
 
-    // HiDPI: back the canvas with (devicePixelRatio x) more pixels than it
-    // occupies, then scale the drawing context so we keep thinking in CSS px.
     const dpr = window.devicePixelRatio || 1
     const W = width, H = HEIGHT
     canvas.width = W * dpr
@@ -70,7 +40,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
     canvas.style.height = `${H}px`
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-    // Pull colours and fonts from the page's CSS, so the canvas matches it.
     const css = getComputedStyle(document.documentElement)
     const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback
     const C = {
@@ -85,7 +54,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
     const LABEL_FONT = `12px ${mono}`
     const EDGE_FONT = `10.5px ${mono}`
 
-    // Initialise nodes in a circle to avoid initial overlap
     ctx.font = LABEL_FONT
     const nodes: Node[] = rawNodes.map((n, i) => {
       const angle = (2 * Math.PI * i) / rawNodes.length
@@ -112,19 +80,13 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
     let running = true
     let frame = 0
 
-    // These are `const` arrow functions, not `function` declarations, and that
-    // is load-bearing: a `function` declaration is hoisted, so TypeScript cannot
-    // prove it runs after the `if (!canvas) return` guard above and drops the
-    // non-null narrowing inside it ("'canvas' is possibly null"). Arrow consts
-    // can only be called after this line, so the narrowing survives.
     const simulate = (): number => {
       const REPULSION = 9000
       const SPRING = 0.012
       const DAMPING = 0.82
-      const REST_LEN = Math.max(200, W * 0.2) // wider canvas, longer edges
+      const REST_LEN = Math.max(200, W * 0.2)
       const GRAVITY = 0.004
 
-      // Repulsion between all node pairs
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           const a = nodes[i], b = nodes[j]
@@ -138,7 +100,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
         }
       }
 
-      // Spring attraction along edges
       for (const e of edges) {
         const a = nodeById.get(e.from), b = nodeById.get(e.to)
         if (!a || !b) continue
@@ -151,7 +112,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
         b.vy -= (dy / dist) * force
       }
 
-      // Gravity, integrate, damp, clamp — and measure how much is still moving
       let energy = 0
       for (const n of nodes) {
         n.vx += (W / 2 - n.x) * GRAVITY
@@ -164,9 +124,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
       return energy
     }
 
-    // Where the line from `a`'s centre towards `b`'s centre crosses the edge
-    // of b's pill (plus a small gap), so arrowheads touch the pill, not hide
-    // under it.
     const boundary = (a: Node, b: Node, gap = 5) => {
       const dx = b.x - a.x, dy = b.y - a.y
       const tx = dx === 0 ? Infinity : (b.w / 2 + gap) / Math.abs(dx)
@@ -178,7 +135,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
     const draw = () => {
       ctx.clearRect(0, 0, W, H)
 
-      // Draw edges
       for (const e of edges) {
         const a = nodeById.get(e.from), b = nodeById.get(e.to)
         if (!a || !b) continue
@@ -188,15 +144,10 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
         ctx.beginPath()
         ctx.moveTo(start.x, start.y)
         ctx.lineTo(end.x, end.y)
-        // Edges carry the map's meaning, so they are drawn brighter than the
-        // pill outlines (which only frame the labels).
         ctx.strokeStyle = C.faint
-        // Thickness grows with the log of call volume: 10x the calls reads as
-        // one step thicker, so a busy edge stands out without swamping the map.
         ctx.lineWidth = Math.min(4, 1 + Math.log10(e.callCount + 1) * 0.8)
         ctx.stroke()
 
-        // Arrowhead
         const angle = Math.atan2(end.y - start.y, end.x - start.x)
         ctx.beginPath()
         ctx.moveTo(end.x, end.y)
@@ -206,8 +157,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
         ctx.fillStyle = C.muted
         ctx.fill()
 
-        // Call count + average latency, on a background chip so it stays
-        // legible where it crosses the line.
         const text = `${e.callCount.toLocaleString('en-US')} calls · ${Math.round(e.avgMs)} ms`
         ctx.font = EDGE_FONT
         const tw = ctx.measureText(text).width
@@ -220,7 +169,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
         ctx.fillText(text, mx, my)
       }
 
-      // Draw nodes as labelled pills, marked with the service's colour
       ctx.font = LABEL_FONT
       for (const n of nodes) {
         const x = n.x - n.w / 2, y = n.y - n.h / 2
@@ -249,7 +197,6 @@ export function ServiceMap({ nodes: rawNodes, edges: rawEdges }: ServiceMapData)
       const energy = simulate()
       draw()
       frame++
-      // Stop once settled (or after ~15s at 60fps, whichever comes first).
       if ((frame > 60 && energy < 0.02) || frame > 900) return
       requestAnimationFrame(tick)
     }

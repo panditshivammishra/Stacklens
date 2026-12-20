@@ -2,11 +2,6 @@
 
 import { useEffect, useState } from 'react'
 
-// Copy a value to the clipboard and say so for a moment.
-//
-// navigator.clipboard only exists in a "secure context" — https, or localhost.
-// On plain http from another machine it is undefined, so we check and say
-// "Copy failed" rather than throwing; the value is still on screen to select.
 export function CopyButton({
   value,
   label = 'Copy',

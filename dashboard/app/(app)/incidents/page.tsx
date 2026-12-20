@@ -4,17 +4,12 @@ import { Empty, PageHeader, Panel, ServiceTag } from '../../../components/ui'
 
 export const metadata = { title: 'Incidents' }
 
-// What each anomaly type is called on screen, and the colour of its edge mark.
 const KIND: Record<string, { label: string; mark: string; text: string }> = {
   error_spike: { label: 'Error spike', mark: 'bg-err', text: 'text-err' },
   latency_spike: { label: 'Latency spike', mark: 'bg-warn', text: 'text-warn' },
 }
 const FALLBACK = { label: '', mark: 'bg-ink-faint', text: 'text-ink-muted' }
 
-// The investigating model writes markdown, so service names and routes arrive
-// wrapped in backticks. Shown raw, the backticks read as noise. This renders
-// just that one piece of markdown — `code` — and nothing else. It builds React
-// elements rather than HTML, so text from the model can never become markup.
 function WithCode({ text }: { text: string }) {
   return text.split(/`([^`]+)`/g).map((part, i) =>
     i % 2 === 1 ? (
@@ -56,8 +51,6 @@ export default async function IncidentsPage() {
                     <ServiceTag id={inc.service_id} />
                     <span className="ml-auto text-[12px] text-ink-faint">
                       {timeAgo(inc.detected_at)}
-                      {/* Fixed locale + timezone so server and browser render the
-                          SAME string — otherwise hydration mismatch. */}
                       <span className="ml-2 text-ink-faint/70">{utcStamp(inc.detected_at)}</span>
                     </span>
                   </div>

@@ -27,10 +27,6 @@ services:
       timeout: 5s
       retries: 5
 
-  # A browser window onto Postgres, so you can read the real tables without
-  # installing pgAdmin or learning psql. Read-write, but it is a dev-only
-  # convenience — it has no password and must never be exposed outside localhost.
-  # Open http://localhost:8081 — it connects itself, there is nothing to log in to.
   pgweb:
     image: sosedoff/pgweb:latest
     container_name: stacklens-pgweb

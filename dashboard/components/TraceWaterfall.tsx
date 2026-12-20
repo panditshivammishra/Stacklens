@@ -5,30 +5,9 @@ import { serviceName, type Span } from '../lib/api'
 import { clockTime, formatMs, serviceColor } from '../lib/format'
 import { ServiceTag } from './ui'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONCEPT: Trace waterfall (Gantt chart)
-//
-// Every span has a start_time (epoch ms) and duration.
-// We normalize all spans relative to the earliest start_time = 0.
-// Each span bar is: left offset = (start - min) / totalDuration * 100%
-//                   width       = duration / totalDuration * 100%
-//
-// ROW ORDER IS THE CALL TREE, not the clock.
-// Spans are linked child → parent through parent_span_id. We turn that into a
-// tree and walk it depth-first: a span, then each of its children (earliest
-// first), then the next span. Sorting purely by start time — what this used to
-// do — can print a child underneath the wrong parent whenever two siblings'
-// work overlaps in time, and then the indentation lies about who called whom.
-//
-// A span whose parent is not in the trace (the parent lived in a service that
-// is not instrumented, or its batch has not arrived yet) is treated as a root
-// rather than dropped.
-// ─────────────────────────────────────────────────────────────────────────────
-
 interface Row {
   span: Span
   depth: number
-  /** One entry per ancestor level: keep drawing that level's vertical guide? */
   guides: boolean[]
   isLast: boolean
 }
@@ -45,7 +24,7 @@ function buildRows(spans: Span[]): Row[] {
   for (const list of children.values()) list.sort((a, b) => a.start_time - b.start_time)
 
   const rows: Row[] = []
-  const visited = new Set<string>() // cycle guard: a malformed trace must not hang the page
+  const visited = new Set<string>()
 
   const walk = (parent: string | null, depth: number, guides: boolean[]) => {
     const list = children.get(parent) ?? []
@@ -61,8 +40,8 @@ function buildRows(spans: Span[]): Row[] {
   return rows
 }
 
-const INDENT = 16   // px per tree level
-const ROW_H = 30    // px — the tree guides are drawn against this
+const INDENT = 16
+const ROW_H = 30
 
 interface Props { spans: Span[] }
 
@@ -80,7 +59,6 @@ export function TraceWaterfall({ spans }: Props) {
 
   return (
     <div>
-      {/* Legend — which colour is which service in THIS trace. */}
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1">
         {services.map(name => (
           <ServiceTag key={name} id={name} />
@@ -93,7 +71,6 @@ export function TraceWaterfall({ spans }: Props) {
 
       <div className="overflow-x-auto rounded border border-line bg-panel">
         <div className="min-w-190">
-          {/* Ruler */}
           <div className="grid grid-cols-[minmax(260px,34%)_1fr_84px] border-b border-line text-[11.5px] text-ink-faint">
             <div className="px-4 py-2 font-medium">Span</div>
             <div className="relative mx-3">
@@ -101,10 +78,6 @@ export function TraceWaterfall({ spans }: Props) {
                 <span
                   key={t}
                   className="absolute top-1/2 -translate-y-1/2 font-mono"
-                  // Only the horizontal centring goes in `transform`. Tailwind v4's
-                  // -translate-y-1/2 uses the separate CSS `translate` property,
-                  // and the two stack — a translate(-50%,-50%) here would shift
-                  // these labels up twice.
                   style={
                     t === 0 ? { left: 0 } :
                     t === 1 ? { right: 0 } :
@@ -137,7 +110,6 @@ export function TraceWaterfall({ spans }: Props) {
                   }`}
                   style={{ height: ROW_H }}
                 >
-                  {/* Label, with tree guides */}
                   <span className="relative flex min-w-0 items-center gap-2 pr-3" style={{ paddingLeft: 16 + depth * INDENT }}>
                     <TreeGuides depth={depth} guides={guides} isLast={isLast} />
                     <span aria-hidden className="size-2 shrink-0 rounded-xs" style={{ background: color }} />
@@ -152,7 +124,6 @@ export function TraceWaterfall({ spans }: Props) {
                     )}
                   </span>
 
-                  {/* Bar track, with quarter gridlines behind it */}
                   <span className="relative mx-3 block">
                     {ticks.slice(1, -1).map(t => (
                       <span key={t} aria-hidden className="absolute inset-y-0 w-px bg-line/70" style={{ left: `${t * 100}%` }} />
@@ -183,12 +154,9 @@ export function TraceWaterfall({ spans }: Props) {
   )
 }
 
-// The ├ and └ connectors, drawn with borders. For each ancestor level we either
-// continue a vertical line (that ancestor still has siblings further down) or
-// leave a gap; the final level gets the elbow into this row.
 function TreeGuides({ depth, guides, isLast }: { depth: number; guides: boolean[]; isLast: boolean }) {
   if (depth === 0) return null
-  const x = (level: number) => 16 + level * INDENT + 3.5 // centre of that level's colour mark
+  const x = (level: number) => 16 + level * INDENT + 3.5
   return (
     <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0">
       {guides.slice(0, -1).map((on, level) =>

@@ -1,8 +1,6 @@
 import Link from 'next/link'
 import { Logo } from '../components/Logo'
 
-// Any URL that matches no route at all. It renders outside the signed-in shell
-// (the visitor may not be signed in), so it carries its own logo.
 export default function NotFound() {
   return (
     <div className="flex min-h-screen flex-col px-6 py-8 sm:px-10">

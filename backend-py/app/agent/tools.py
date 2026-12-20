@@ -1,25 +1,3 @@
-"""
-─────────────────────────────────────────────────────────────────────────────
-Agent tools — the Python port of backend/src/agent/tools.ts
-
-Two halves, and only one is vendor-flavored... now neither is:
-  1. TOOL SPECS  — descriptions of what exists. Written ONCE here in neutral
-     JSON-schema (lowercase types). Each adapter reformats them into its
-     company's form (Gemini uppercases the types, OpenAI wraps them).
-  2. IMPLEMENTATIONS — plain SQL against our own Postgres. No vendor anywhere.
-
-CONCEPT: RAG as a tool, not a static prompt prefix
-  The common, simpler way to build RAG is: always fetch similar documents
-  first, glue them onto the prompt, then ask the model. That runs a retrieval
-  on every single call, whether it's useful or not.
-  Here, "check whether we've seen this before" is just ANOTHER tool
-  (`find_similar_past_incidents`) sitting next to the SQL ones. The model
-  decides, mid-investigation, whether historical context would actually help
-  — the same Reason→Act→Observe loop that calls get_error_summary can equally
-  well call this one. RAG becomes one more source of evidence the agent can
-  reach for, not a mandatory step bolted onto every request.
-─────────────────────────────────────────────────────────────────────────────
-"""
 import json
 from typing import Any
 
@@ -104,9 +82,6 @@ AGENT_TOOLS: list[dict[str, Any]] = [
 
 
 def _jsonable(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Tool results travel inside LLM messages, which only carry plain JSON.
-    Postgres rows contain datetimes/Decimals — round-trip through json with
-    default=str turns everything into JSON-safe values."""
     return json.loads(json.dumps(rows, default=str))
 
 
@@ -168,8 +143,6 @@ async def execute_tool(name: str, args: dict[str, Any]) -> Any:
         ))
 
     if name == "find_similar_past_incidents":
-        # embed the model's own description of the symptom, then ask Qdrant
-        # for whichever past incidents point in a similar direction
         vector = await embed_text(args["query"])
         matches = await search_similar(vector, limit=3)
         if not matches:

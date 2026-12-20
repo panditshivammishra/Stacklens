@@ -7,19 +7,6 @@ import { type Span } from '../lib/api'
 import { clockTime, formatMs } from '../lib/format'
 import { Empty, Panel, SectionHeader, ServiceTag, StatusMark, table } from './ui'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CONCEPT: Circular buffer for the live feed
-//
-// We keep at most MAX_ITEMS spans in state. When the buffer is full,
-// unshift() + slice() discards the oldest — same strategy as the SDK buffer.
-// React state update triggers re-render only when new spans arrive.
-//
-// SEEDING: the page's server component passes the most recent spans in as
-// `initial`, so the table is full the moment the page opens. Without that it
-// sat empty until the next batch arrived, which looked like nothing was
-// happening even while traffic was flowing. Live rows are marked `live` so
-// only they get the brief highlight — the seeded ones were already there.
-// ─────────────────────────────────────────────────────────────────────────────
 const MAX_ITEMS = 50
 
 interface Row {
@@ -37,8 +24,6 @@ export function LiveFeed({ initial = [] }: { initial?: Span[] }) {
     (incoming: Span[]) => {
       record(incoming)
       setRows(prev => {
-        // A span can in principle reach us twice (once in `initial`, once
-        // live); two rows with one key would confuse React's reconciliation.
         const seen = new Set(prev.map(r => r.span.span_id))
         const fresh = incoming
           .filter(s => !seen.has(s.span_id))
@@ -52,8 +37,6 @@ export function LiveFeed({ initial = [] }: { initial?: Span[] }) {
 
   const status = useSSE<Span[]>('spans', onSpans)
 
-  // Longest duration currently on screen — each row's small bar is drawn
-  // relative to it, so the slow ones stand out without reading every number.
   const maxDuration = useMemo(
     () => Math.max(1, ...rows.map(r => r.span.duration ?? 0)),
     [rows],
@@ -78,8 +61,6 @@ export function LiveFeed({ initial = [] }: { initial?: Span[] }) {
             couple of seconds of an instrumented service handling a request.
           </Empty>
         ) : (
-          // Its own scroll area, so fifty rows don't push the rest of the
-          // overview off the page. The header stays pinned while it scrolls.
           <div className="max-h-140 overflow-auto">
             <table className={`${table.root} min-w-190`}>
               <thead className="sticky top-0 z-10 bg-panel">
@@ -96,8 +77,6 @@ export function LiveFeed({ initial = [] }: { initial?: Span[] }) {
                 {rows.map(({ span: s, live }) => (
                   <tr key={s.span_id} className={`${table.row} ${live ? 'row-arrive' : ''}`}>
                     <td className={`${table.td} font-mono text-[12px] text-ink-faint`}>
-                      {/* Formatted in the viewer's own time zone, which the
-                          server cannot know — so its render may differ. */}
                       <time suppressHydrationWarning>{clockTime(s.start_time)}</time>
                     </td>
                     <td className={table.td}>
@@ -161,25 +140,6 @@ function LiveStatus({ status }: { status: StreamStatus }) {
   )
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Throughput: spans per second over the last minute.
-//
-// Each span is counted in the second it STARTED (its start_time), not the
-// second it reached us. Arrival is bursty — the SDK flushes every couple of
-// seconds, so arrivals come in clumps of zero-zero-twelve — while start times
-// reflect when the requests actually happened.
-//
-// The catch is that the most recent seconds are always incomplete: their spans
-// are still sitting in some SDK's buffer. So the last SETTLE_S seconds are drawn
-// faded and left out of the rate, rather than shown as a false drop-off.
-//
-// How late can a span be? It is buffered only when it ENDS, then waits for the
-// SDK's next flush (5s by default, see sdk/src/tracer.ts), then for the worker
-// to pick it up off Redis (up to 2s). Eight seconds covers a default-config SDK.
-//
-// Only spans that started after this page opened count. Before that we weren't
-// listening, and counting a partial second would under-report the rate.
-// ─────────────────────────────────────────────────────────────────────────────
 const WINDOW_S = 60
 const SETTLE_S = 8
 
@@ -228,7 +188,6 @@ function useThroughput() {
   }
 
   const usable = buckets.filter(b => b.settled && b.observed)
-  // Five seconds is the least that gives a rate worth showing.
   const rate =
     usable.length >= 5 ? usable.reduce((n, b) => n + b.count, 0) / usable.length : null
 

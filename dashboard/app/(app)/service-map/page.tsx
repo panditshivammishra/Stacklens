@@ -12,8 +12,6 @@ export default async function ServiceMapPage() {
   return (
     <div className="space-y-8">
       <PageHeader title="Service map">
-        {/* The edges are rebuilt by a background job every 60s over the last
-            24h of spans (see rebuild_service_edges in the span worker). */}
         <span>
           Arrows point from caller to callee · line weight is call volume ·{' '}
           <span className="font-mono">last 24 h</span>

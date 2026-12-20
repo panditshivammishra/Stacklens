@@ -5,22 +5,6 @@ import { formatMs, utcStamp } from '../../../../lib/format'
 import { TraceWaterfall } from '../../../../components/TraceWaterfall'
 import { CopyButton } from '../../../../components/CopyButton'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// One trace, drawn as a waterfall.
-//
-// This page closes a gap that existed since the start: the live feed has always
-// linked to /trace/<id>, and the TraceWaterfall component was written — but the
-// page itself was never created, so every one of those links 404'd and the
-// component was dead code.
-//
-// The whole point of distributed tracing shows up here. Each row is one span;
-// spans share a traceId and point at their parent through parentSpanId, so the
-// nesting you see IS the call tree, reconstructed from rows that arrived
-// separately, from different services, in any order.
-//
-// CONCEPT: params is a Promise in Next.js 16
-//   Dynamic route params are async now, so it has to be awaited before use.
-// ─────────────────────────────────────────────────────────────────────────────
 export default async function TracePage({
   params,
 }: {
@@ -29,8 +13,6 @@ export default async function TracePage({
   const { traceId } = await params
   const api = await serverApi()
 
-  // The backend answers 404 both for "no such trace" and "that trace belongs to
-  // another org" — deliberately indistinguishable, so trace ids cannot be probed.
   const spans = await api.trace(traceId).catch(() => null)
   if (!spans || spans.length === 0) notFound()
 
@@ -59,8 +41,6 @@ export default async function TracePage({
           </div>
         </div>
 
-        {/* The summary reads as one line of facts rather than four cards: it
-            is context for the waterfall below, not the main event. */}
         <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
           <Fact label="Duration" value={formatMs(end - start)} />
           <Fact label="Spans" value={spans.length} />

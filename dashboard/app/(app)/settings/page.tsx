@@ -1,31 +1,11 @@
 'use client'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Settings — create services, issue and revoke API keys.
-//
-// This page is the "registration" that Stacklens used to lack entirely. Before,
-// a service existed the moment anything sent a span claiming its name. Now a
-// human creates it here, gets a key scoped to that one service, and the backend
-// derives the service id from that key on every ingest.
-//
-// THE ONE-TIME REVEAL
-//   The raw key is shown once, right after creation, and then it is genuinely
-//   gone — we store only a sha256 hash, so not even the server can print it
-//   again. Lose it and you issue a new one and revoke the old. GitHub, Stripe
-//   and AWS all behave this way for the same reason: a key you can re-read is a
-//   key that leaks from your own database.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import { useCallback, useEffect, useState } from 'react'
 import { api, BACKEND_URL, type ApiKey, type ManagedService } from '../../../lib/api'
 import { timeAgo } from '../../../lib/format'
 import { CopyButton } from '../../../components/CopyButton'
 import { button, Empty, input, PageHeader, Panel, ServiceTag, table } from '../../../components/ui'
 
-// What the key-reveal box tells the user to paste. It must match what the SDK
-// actually exports: a NAMED `stacklens` function. This used to show
-// `require('@stacklens/sdk')({ ... })`, which calls the module object itself
-// and throws "is not a function" on the first line of the user's app.
 function setupSnippet(service: string, key: string): string {
   return `const { stacklens } = require('@stacklens/sdk')
 
@@ -56,11 +36,6 @@ export default function SettingsPage() {
     }
   }, [])
 
-  // The first load. State is only set in the promise callbacks — never
-  // synchronously in the effect body, which would force a second render
-  // straight after the first. `ignore` drops a response that arrives after the
-  // user has already left the page (or, in development, after React's
-  // deliberate mount-unmount-mount check).
   useEffect(() => {
     let ignore = false
     fetchSettings()
@@ -75,11 +50,6 @@ export default function SettingsPage() {
     return () => { ignore = true }
   }, [])
 
-  // Every action below (create/rotate/revoke) is the same shape: clear the old
-  // error, show busy, run one API call, reload the lists, and turn a thrown
-  // error into a specific message. One helper keeps all three consistent —
-  // previously only create showed a busy state, so the other two buttons gave
-  // no feedback while their request was in flight.
   async function run(action: () => Promise<void>, errorMessage: string) {
     setError(null)
     setBusy(true)
@@ -123,7 +93,6 @@ export default function SettingsPage() {
         </p>
       )}
 
-      {/* One-time key reveal */}
       {revealed && (
         <div className="mb-8 rounded border border-signal/40 bg-signal/5 p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -267,9 +236,6 @@ export default function SettingsPage() {
   )
 }
 
-// The two-column settings row: what this is and why on the left, the controls
-// on the right. The explanation stays beside the thing it explains instead of
-// in a tooltip nobody opens.
 function Setting({
   title,
   description,

@@ -1,14 +1,7 @@
-"""
-Auth routes and the guards that protect every other route.
-
-These need the databases running (`docker compose up -d`).
-"""
 import uuid
 
 
 class TestProtectedRoutesRejectStrangers:
-    """Nothing readable should be reachable without a session."""
-
     async def test_services_requires_login(self, client):
         assert (await client.get("/api/services")).status_code == 401
 
@@ -32,8 +25,6 @@ class TestProtectedRoutesRejectStrangers:
         assert res.status_code == 401
 
     async def test_health_is_public(self, client):
-        """The one endpoint that must work with no credentials — load balancers
-        and uptime checks call it."""
         res = await client.get("/health")
         assert res.status_code == 200
         assert res.json() == {"status": "ok"}
@@ -65,7 +56,6 @@ class TestSignup:
         assert (await client.post("/auth/signup", json=payload)).status_code == 409
 
     async def test_short_password_rejected(self, client):
-        """Backend enforces its own minimum — the browser form is not the guard."""
         res = await client.post("/auth/signup", json={
             "email": f"s-{uuid.uuid4().hex[:8]}@example.com",
             "password": "short", "org_name": "A",
@@ -100,8 +90,6 @@ class TestLogin:
         assert res.status_code == 401
 
     async def test_same_error_for_unknown_email_and_wrong_password(self, client, org):
-        """Different messages would let a stranger discover which emails are
-        registered — a free list of accounts to attack."""
         wrong_pw = await client.post("/auth/login", json={
             "email": org.email, "password": "definitely-wrong"})
         no_user = await client.post("/auth/login", json={
@@ -122,8 +110,5 @@ class TestSessionLifecycle:
         assert (await client.get("/api/services")).status_code == 401
 
     async def test_forged_cookie_rejected(self, client):
-        """Proves the backend verifies the signature — not just the cookie's
-        presence. The dashboard's proxy.ts only checks presence, deliberately;
-        THIS is the real gate."""
         client.cookies.set("stacklens_session", "totally.made.up")
         assert (await client.get("/api/services")).status_code == 401

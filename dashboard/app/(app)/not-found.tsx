@@ -1,9 +1,5 @@
 import Link from 'next/link'
 
-// Shown when a page inside the signed-in app calls notFound() — in practice a
-// trace link whose trace does not exist, or belongs to another organisation.
-// The backend answers both with the same 404 on purpose (so trace ids cannot
-// be probed), which is why this page does not try to say which one it was.
 export default function NotFound() {
   return (
     <div className="max-w-md py-16">

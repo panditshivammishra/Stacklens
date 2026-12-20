@@ -1,35 +1,5 @@
 'use client'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Login / signup.
-//
-// CONCEPT: this form never touches the session token.
-//   It POSTs the credentials and the SERVER replies with a Set-Cookie header.
-//   The browser stores that cookie itself, and because it is httpOnly this page
-//   cannot read it back even if it wanted to. There is no token in React state,
-//   no localStorage, nothing for an injected script to steal.
-//
-//   That is also why success is just `router.push('/')` — by the time the fetch
-//   resolves, the browser is already authenticated for every later request.
-//
-// CONCEPT: why router.refresh() as well as push().
-//   The pages are server components whose data was fetched WITHOUT a cookie.
-//   Next caches that render. refresh() throws the stale render away and re-runs
-//   the server components, this time with the cookie attached.
-//
-// CONCEPT: returning to where the user was headed.
-//   proxy.ts attaches ?next=/settings when it bounces an unauthenticated visit
-//   to a protected page. useSearchParams() reads that back here so login lands
-//   you back on /settings instead of always at the overview — otherwise that
-//   query param proxy.ts builds is computed and thrown away for nothing.
-//
-// CONCEPT: the Suspense wrapper below.
-//   This page has no per-request server data, so Next prerenders it statically.
-//   useSearchParams() only works for a statically-rendered page inside a
-//   Suspense boundary — without one, the production build fails. The actual
-//   form lives in LoginForm; LoginPage just supplies that boundary.
-// ─────────────────────────────────────────────────────────────────────────────
-
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useState } from 'react'
 import { api, BACKEND_URL } from '../../lib/api'
@@ -56,18 +26,11 @@ function LoginForm() {
       } else {
         await api.login(email, password)
       }
-      // Only follow `next` if it's a same-app path: proxy.ts always sets a
-      // plain pathname, but the query string is user-editable, so a crafted
-      // ?next=https://evil.com or ?next=//evil.com must not be honoured —
-      // that would turn a successful login into an open redirect.
       const next = searchParams.get('next')
       const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
       router.push(target)
       router.refresh()
     } catch {
-      // The backend deliberately returns the same message for "no such user"
-      // and "wrong password", so we cannot be more specific here — and should
-      // not be: telling a stranger which emails exist is a real leak.
       setError(
         mode === 'signup'
           ? 'Could not create that account. Try a different email.'
@@ -89,10 +52,6 @@ function LoginForm() {
     <div className="flex min-h-screen flex-col px-6 py-8 sm:px-10">
       <Logo />
 
-      {/* A plain column with left-aligned text — no card, no box, no tab
-          switcher — sitting slightly above centre. The brand lives in the
-          corner and the backend address in the footer, the way a tool's own
-          front door reads, rather than a generic auth widget. */}
       <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center pb-[12vh]">
         <h1 className="text-[22px] font-semibold tracking-tight text-ink">
           {signup ? 'Create an organisation' : 'Sign in'}
@@ -142,8 +101,6 @@ function LoginForm() {
               onChange={e => setPassword(e.target.value)}
               required
               autoComplete={signup ? 'new-password' : 'current-password'}
-              // Matches the backend's rule, so the user is told here instead of
-              // getting a 422 back from the API.
               minLength={signup ? 8 : 1}
               placeholder={signup ? 'At least 8 characters' : ''}
               className={input}

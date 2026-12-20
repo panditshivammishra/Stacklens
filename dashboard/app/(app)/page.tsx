@@ -12,15 +12,6 @@ import {
   type Tone,
 } from '../../components/ui'
 
-// This is a Server Component — data fetched at request time on the server,
-// no client JavaScript for the stats section.
-//
-// It uses serverApi() rather than the plain `api` client: a fetch made here runs
-// in Node with no browser cookie jar attached, so the session cookie has to be
-// lifted off the incoming request and forwarded by hand (see lib/api-server.ts).
-
-// An error rate is only "bad" relative to something. These are the lines this
-// page draws; they are deliberately simple and written down in one place.
 function rateTone(pct: number | null): Tone {
   if (pct == null) return 'default'
   if (pct >= 5) return 'err'
@@ -33,7 +24,6 @@ export default async function OverviewPage() {
   const [stats, services, recent] = await Promise.all([
     api.stats().catch(() => null),
     api.services().catch(() => []),
-    // Seeds the live feed so it opens full instead of empty.
     api.spans(undefined, 50).catch(() => []),
   ])
 
@@ -48,9 +38,6 @@ export default async function OverviewPage() {
         </span>
       </PageHeader>
 
-      {/* The hairlines between metrics are the grid's own background showing
-          through 1px gaps — so they sit correctly whether the strip is laid
-          out 4-across or 2x2, with no per-cell border rules. */}
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded border border-line bg-line lg:grid-cols-4">
         <Metric label="Spans" value={formatCount(stats?.total ?? 0)} />
         <Metric
@@ -134,8 +121,6 @@ function ErrorRateBar({ pct }: { pct: number }) {
   const tone = rateTone(pct)
   const fill = tone === 'err' ? 'bg-err' : tone === 'warn' ? 'bg-warn' : 'bg-ok/70'
   const text = tone === 'err' ? 'text-err' : tone === 'warn' ? 'text-warn' : 'text-ink-muted'
-  // The bar's full width is 20%, not 100%: real error rates live in single
-  // digits, and on a 0–100 scale 3% and 12% would look almost the same.
   const width = Math.min(100, (pct / 20) * 100)
   return (
     <div className="flex items-center gap-3">
@@ -147,7 +132,6 @@ function ErrorRateBar({ pct }: { pct: number }) {
   )
 }
 
-/** "235 ms" → ["235", "ms"] so the number and unit can be sized differently. */
 function splitMs(ms: number | null | undefined): [string, string | undefined] {
   const text = formatMs(ms)
   const i = text.lastIndexOf(' ')

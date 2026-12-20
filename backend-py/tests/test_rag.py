@@ -1,13 +1,3 @@
-"""
-RAG: the agent's memory of past incidents.
-
-MARKED `slow` — these call a real embedding API, which costs quota and needs
-network. Skip them with:  pytest -m "not slow"
-
-They clean up after themselves: every incident they create is deleted from both
-Postgres and Qdrant at the end, so they can be run repeatedly without the
-vector store filling up with test data.
-"""
 import uuid
 
 import pytest
@@ -27,7 +17,6 @@ pytestmark = [
 
 
 async def _seed(service_id: str, type_: str, root_cause: str) -> str:
-    """Store one past incident exactly the way the agent's runner does."""
     incident_id = str(uuid.uuid4())
     await execute(
         """INSERT INTO incidents (id, service_id, type, detected_at, root_cause, post_mortem)
@@ -56,8 +45,6 @@ class TestEmbeddings:
         assert all(isinstance(n, float) for n in vector[:5])
 
     async def test_same_text_gives_the_same_vector(self, client):
-        """Determinism matters: if identical text embedded differently each
-        time, stored vectors could never be compared to fresh queries."""
         a = await embed_text("database connection pool exhausted")
         b = await embed_text("database connection pool exhausted")
         assert a == b
@@ -65,8 +52,6 @@ class TestEmbeddings:
 
 class TestSemanticRetrieval:
     async def test_finds_the_right_incident_with_no_shared_words(self, client, org):
-        """The whole point of RAG: matching on MEANING. The query below shares
-        essentially no vocabulary with the seeded incident."""
         await ensure_collection()
         created = []
         try:
@@ -93,8 +78,6 @@ class TestSemanticRetrieval:
             await _cleanup(created)
 
     async def test_unrelated_query_scores_lower(self, client, org):
-        """Nearest-neighbour search always returns SOMETHING — the score is
-        what tells you whether it is a real match."""
         await ensure_collection()
         created = []
         try:
@@ -113,8 +96,6 @@ class TestSemanticRetrieval:
             await _cleanup(created)
 
     async def test_returns_a_message_when_store_is_empty(self, client):
-        """Not a crash, and not an empty list the model has to interpret —
-        a plain sentence it can read."""
         await ensure_collection()
         result = await execute_tool("find_similar_past_incidents", {
             "query": f"impossible nonsense {uuid.uuid4().hex}"})

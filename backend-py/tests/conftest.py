@@ -1,22 +1,3 @@
-"""
-Shared test setup.
-
-HOW THESE TESTS RUN
-  The app is started IN-PROCESS — no `uvicorn` in another terminal. httpx's
-  ASGITransport speaks to the FastAPI app object directly, and LifespanManager
-  runs the real startup/shutdown (Postgres pool, Redis ping, Qdrant collection,
-  background workers). So what is tested is the real wiring, not a mock.
-
-WHAT YOU DO NEED RUNNING
-  The databases: `docker compose up -d` from the repo root. These are
-  integration tests on purpose — mocking Postgres would only prove the mock
-  works, not that the SQL does.
-
-TEST ISOLATION
-  Every test that needs an account calls the `org` fixture, which signs up a
-  BRAND NEW org with a random email. Tests never share data, so they can run in
-  any order and one failure can't cascade into another.
-"""
 import uuid
 from dataclasses import dataclass
 
@@ -30,7 +11,6 @@ from app.main import app
 
 @pytest_asyncio.fixture
 async def client():
-    """An HTTP client wired straight into the app, with the real lifespan run."""
     async with LifespanManager(app, startup_timeout=60, shutdown_timeout=60):
         async with AsyncClient(
             transport=ASGITransport(app=app),
@@ -41,7 +21,6 @@ async def client():
 
 @dataclass
 class Org:
-    """One freshly created tenant: a logged-in client plus its first service."""
     client: AsyncClient
     email: str
     org_id: str
@@ -51,11 +30,6 @@ class Org:
 
 
 async def _signup(c: AsyncClient) -> tuple[str, str]:
-    """Create a brand new org + owner. Returns (email, org_id).
-
-    The client keeps the session cookie automatically after this, because
-    httpx.AsyncClient stores cookies like a browser does.
-    """
     email = f"test-{uuid.uuid4().hex[:12]}@example.com"
     res = await c.post("/auth/signup", json={
         "email": email,
@@ -67,7 +41,6 @@ async def _signup(c: AsyncClient) -> tuple[str, str]:
 
 
 async def _create_service(c: AsyncClient, name: str) -> tuple[str, str]:
-    """Create a service under the logged-in org. Returns (service_id, api_key)."""
     res = await c.post("/api/services", json={"name": name})
     assert res.status_code == 201, res.text
     body = res.json()
@@ -76,7 +49,6 @@ async def _create_service(c: AsyncClient, name: str) -> tuple[str, str]:
 
 @pytest_asyncio.fixture
 async def org(client) -> Org:
-    """A signed-up org with one service and a usable API key."""
     email, org_id = await _signup(client)
     name = f"svc-{uuid.uuid4().hex[:8]}"
     service_id, api_key = await _create_service(client, name)
@@ -85,12 +57,6 @@ async def org(client) -> Org:
 
 @pytest_asyncio.fixture
 async def other_org(client) -> Org:
-    """
-    A SECOND, unrelated org — on its own client, so it has its own cookie jar.
-
-    Used by the isolation tests: this is the "attacker" or "other customer"
-    whose view must never include the first org's data.
-    """
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as c2:
@@ -101,7 +67,6 @@ async def other_org(client) -> Org:
 
 
 def span(service_id: str = "ignored-by-server", **overrides) -> dict:
-    """Build one valid span payload. Any field can be overridden per test."""
     base = {
         "traceId": f"trace-{uuid.uuid4().hex[:12]}",
         "spanId": f"span-{uuid.uuid4().hex[:12]}",
