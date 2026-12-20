@@ -1,12 +1,18 @@
 import uuid
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import pytest
 import pytest_asyncio
 from asgi_lifespan import LifespanManager
 from httpx import ASGITransport, AsyncClient
 
+from app import config
 from app.main import app
+
+# The suite writes and deletes rows, and .env may point at a hosted database.
+if urlsplit(config.DATABASE_URL).hostname not in ("localhost", "127.0.0.1"):
+    pytest.exit("Refusing to run tests: DATABASE_URL is not a local database", returncode=2)
 
 
 @pytest_asyncio.fixture
