@@ -19,7 +19,8 @@ def _clean_dsn(dsn: str) -> str:
 
 DATABASE_URL = _clean_dsn(os.getenv("DATABASE_URL", ""))
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
-QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+# Unset: incident vectors are stored in Postgres with pgvector instead.
+QDRANT_URL = os.getenv("QDRANT_URL") or None
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY") or None
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 

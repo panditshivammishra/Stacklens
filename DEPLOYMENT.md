@@ -4,8 +4,8 @@ Everything here runs on free plans that can be started without a credit card (ch
 
 ```
 Browser ──► Vercel (dashboard) ──/api, /auth──► Render (FastAPI backend) ──► Render Key Value (Redis)
-                                                   ▲                    ├──► Neon (Postgres)
-Your Node apps + @stacklens/sdk ──── /ingest ──────┘                    └──► Qdrant Cloud (vectors)
+                                                   ▲                    └──► Neon (Postgres + pgvector)
+Your Node apps + @stacklens/sdk ──── /ingest ──────┘
 ```
 
 The browser only talks to the Vercel address. `dashboard/next.config.ts` forwards `/api` and `/auth` to the backend, so the login cookie belongs to the dashboard's own host.
@@ -15,14 +15,15 @@ The browser only talks to the Vercel address. `dashboard/next.config.ts` forward
 Sign up with GitHub where you can. Choose US West (Oregon) or the nearest region offered, because the backend runs in Oregon.
 
 1. **Neon** (neon.com): create a project and copy the connection string with **connection pooling turned off**. The pooler can break the prepared statements the backend uses.
-2. **Qdrant Cloud** (cloud.qdrant.io): create a free cluster. Copy its URL, including `:6333`, and an API key.
-3. **Google AI Studio** (aistudio.google.com): create a Gemini API key. Without one, tracing still works but the AI agent does not.
+2. **Google AI Studio** (aistudio.google.com): create a Gemini API key. Without one, tracing still works but the AI agent does not.
+
+Incident vectors go into Neon through pgvector, because Qdrant Cloud asks for a card even for a free cluster. Set `QDRANT_URL` and `QDRANT_API_KEY` on the backend to use Qdrant instead.
 
 ## 2. Backend on Render
 
 1. Push this repository to GitHub.
 2. In Render, choose **New > Blueprint** and select the repository. It reads `render.yaml`, which defines the backend and its Redis.
-3. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY` and `GEMINI_API_KEY` when asked. `JWT_SECRET` is generated for you.
+3. Fill in `DATABASE_URL` and `GEMINI_API_KEY` when asked. `JWT_SECRET` is generated for you.
 4. When the deploy finishes, open `https://<your-backend>.onrender.com/health`. It should show `{"status":"ok"}`.
 
 If the Blueprint flow asks for a card, create the same two things by hand: a free **Key Value** instance, then a free **Web Service**, copying the settings from `render.yaml`.
@@ -73,7 +74,6 @@ The span should appear in the live feed.
 | Render sleeps after 15 minutes without requests | The next request takes about a minute. Background jobs, including anomaly detection, stop while it sleeps. |
 | Render's free Redis is in memory only | A restart loses spans that have not reached Postgres yet, normally a few seconds' worth. The worker recovers by itself. |
 | Neon: 1 GB and 100 compute-hours a month | `render.yaml` deletes spans after 7 days, and periodic jobs pause after 10 minutes without spans so Neon can sleep. Constant traffic can still use up the hours: at the smallest size they last about 400 hours awake. |
-| Qdrant suspends a free cluster after a week unused and deletes it about three weeks later | Reactivate it in their dashboard, then restart the backend. Tracing works without it. |
 | Vercel Hobby | Personal, non-commercial use only. |
 | Render's monthly bandwidth | Without a card, going over it suspends the service until the next month instead of billing you. |
 

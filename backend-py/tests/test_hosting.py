@@ -63,22 +63,38 @@ async def test_retention_deletes_only_old_spans(client, org, monkeypatch):
     assert [r["span_id"] for r in rows] == [new["spanId"]]
 
 
-@pytest.fixture
-async def small_collection(monkeypatch):
-    monkeypatch.setattr(vectorstore, "_client", None)
-    monkeypatch.setattr(vectorstore, "COLLECTION", f"test-{uuid.uuid4().hex[:8]}")
-    monkeypatch.setattr(vectorstore, "EMBEDDING_DIM", 3)
+@pytest.fixture(params=["qdrant", "pgvector"])
+async def vector_store(request, client, monkeypatch):
+    name = f"test_{uuid.uuid4().hex[:8]}"
+    monkeypatch.setattr(vectorstore, "EMBEDDING_DIM", 3072)
+
+    if request.param == "qdrant":
+        monkeypatch.setattr(vectorstore, "_client", None)
+        monkeypatch.setattr(vectorstore, "COLLECTION", name)
+        await vectorstore.ensure_collection()
+        yield
+        await vectorstore.get_client().delete_collection(name)
+        return
+
+    if not await query("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'"):
+        pytest.skip("this Postgres has no pgvector")
+    monkeypatch.setattr(config, "QDRANT_URL", None)
+    monkeypatch.setattr(vectorstore, "PG_TABLE", name)
     await vectorstore.ensure_collection()
     yield
-    await vectorstore.get_client().delete_collection(vectorstore.COLLECTION)
+    await execute(f"DROP TABLE {name}")
 
 
-async def test_vector_search_returns_the_nearest_first(small_collection):
-    for vec, name in (([1.0, 0.0, 0.0], "x"), ([0.0, 1.0, 0.0], "y")):
-        await vectorstore.upsert_incident(str(uuid.uuid4()), vec, {"name": name})
+async def test_vector_search_returns_the_nearest_first(vector_store):
+    def vec(*head: float) -> list[float]:
+        return [*head, *([0.0] * (3072 - len(head)))]
 
-    # upserts are applied asynchronously
+    for v, name in ((vec(1.0, 0.0), "x"), (vec(0.0, 1.0), "y")):
+        await vectorstore.upsert_incident(str(uuid.uuid4()), v, {"name": name})
+
+    # Qdrant applies upserts asynchronously
     async with asyncio.timeout(10):
-        while len(found := await vectorstore.search_similar([0.9, 0.1, 0.0])) < 2:
+        while len(found := await vectorstore.search_similar(vec(0.9, 0.1))) < 2:
             await asyncio.sleep(0.1)
     assert [f["name"] for f in found] == ["x", "y"]
+    assert found[0]["score"] == pytest.approx(0.9939, abs=1e-3)

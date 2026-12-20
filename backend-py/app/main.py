@@ -20,8 +20,8 @@ async def lifespan(app: FastAPI):
     try:
         await ensure_collection()
     except Exception as err:  # noqa: BLE001
-        # Qdrant only powers incident search; tracing must start without it.
-        print(f"[RAG] Qdrant unavailable, continuing without it: {err}")
+        # The vector store only powers incident search; tracing must start without it.
+        print(f"[RAG] Vector store unavailable, continuing without it: {err}")
     worker = asyncio.create_task(span_worker())
     detector = asyncio.create_task(anomaly_detector())
     edges = asyncio.create_task(service_edge_builder())

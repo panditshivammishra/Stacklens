@@ -224,13 +224,13 @@ Embedding calls carry a 20-second timeout, because the Gemini SDK retries intern
 | **Backend** | Python 3.13, FastAPI, Pydantic, `asyncio`, Uvicorn |
 | **Database** | PostgreSQL 16 via `asyncpg` (pooled), JSONB, composite indexes |
 | **Queue** | Redis 7 Streams — consumer groups, pipelining |
-| **Vector DB** | Qdrant 1.9 — cosine similarity, 3072-dim |
+| **Vector DB** | Qdrant 1.9, or pgvector when `QDRANT_URL` is unset — cosine similarity, 3072-dim |
 | **AI** | Google Gemini, OpenAI-compatible adapters, ReAct tool-calling, RAG |
 | **Auth** | bcrypt, PyJWT, HttpOnly cookies, hashed API keys |
 | **SDK** | TypeScript, zero runtime dependencies, `AsyncLocalStorage` |
 | **Dashboard** | Next.js 16 (App Router), React 19, Tailwind v4, Server-Sent Events |
 | **Infra** | Docker Compose, GitHub Actions CI with service containers |
-| **Testing** | pytest, pytest-asyncio, `asgi-lifespan` — 86 tests against real infrastructure |
+| **Testing** | pytest, pytest-asyncio, `asgi-lifespan` — 87 tests against real infrastructure |
 
 ---
 
@@ -378,12 +378,12 @@ Sign up at `http://localhost:3000`, create a service in **Settings** to get an A
 
 ## Testing and CI
 
-**86 tests** run against **real** Postgres, Redis and Qdrant — not mocks. Mocks agree with whatever you assume; they would not have caught the service-map or Qdrant-version bugs. `asgi-lifespan` runs the app's real startup and shutdown in-process, so background workers are exercised too.
+**87 tests** run against **real** Postgres, Redis and Qdrant — not mocks. Mocks agree with whatever you assume; they would not have caught the service-map or Qdrant-version bugs. `asgi-lifespan` runs the app's real startup and shutdown in-process, so background workers are exercised too.
 
 ```bash
 cd backend-py
-pytest                        # all 86
-pytest -m "not slow"          # 80 — skips the 6 that call real embedding APIs
+pytest                        # all 87
+pytest -m "not slow"          # 81 — skips the 6 that call real embedding APIs
 ```
 
 | Suite | Covers |
@@ -422,7 +422,7 @@ stacklens/
 │  │  │                     embeddings · vectorstore  ← RAG
 │  │  ├─ auth/              bcrypt, JWT, API-key dependencies
 │  │  └─ db/                asyncpg pool, Redis client, schema.sql
-│  └─ tests/                86 tests against real infrastructure
+│  └─ tests/                87 tests against real infrastructure
 ├─ sdk/                     @stacklens/sdk — zero-dependency TypeScript
 │  └─ src/                  tracer · middleware · instrumentations/http
 ├─ dashboard/               Next.js 16 + React 19 + Tailwind v4
